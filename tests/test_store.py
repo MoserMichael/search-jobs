@@ -90,6 +90,30 @@ def test_one_record_per_site_and_location(tmp_path):
     assert store.for_location("HAIFA") == [first]
 
 
+def test_new_postings_come_before_older_ones(record):
+    update_postings(record, [DEV], [DEV], always, today="2026-01-01")
+    update_postings(record, [DEV, QA], [DEV, QA], always, today="2026-02-01")
+    assert titles(record) == ["QA Engineer", "Developer"]
+
+
+def test_order_of_companies_in_the_file(tmp_path):
+    def company(name, board="", *postings):
+        return {"company": name, "job-board-url": board, "job-posting": [
+            {"scan-date": day, "is-active": active} for day, active in postings]}
+
+    store = Store(tmp_path / "c.json")
+    store.records = [
+        company("nothing 1"), company("board 1", "u"),
+        company("old", "u", ("2026-01-05", True)),
+        company("nothing 2"), company("board 2", "u"),
+        company("new, closed", "u", ("2026-03-01", False)),
+        company("new", "u", ("2026-01-01", True), ("2026-03-01", True)),
+    ]
+    store.save()
+    assert [r["company"] for r in Store(store.path).records] == [
+        "new", "new, closed", "old", "board 1", "board 2", "nothing 1", "nothing 2"]
+
+
 def test_save_and_load(tmp_path):
     path = tmp_path / "c.json"
     store = Store(path)

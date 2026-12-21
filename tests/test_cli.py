@@ -104,7 +104,7 @@ def test_failing_company_is_skipped(world, monkeypatch):
     monkeypatch.setattr(cli.CompanyScanner, "scan", lambda self, home, known: 1 / 0
                         if ":1/" in home else real(self, home, known))
     assert world.run("Haifa") == 0
-    broken, acme = world.records
+    acme, broken = world.records  # companies with postings are saved first
     assert broken["job-posting"] == [] and len(acme["job-posting"]) == 1
 
 

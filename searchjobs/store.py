@@ -51,6 +51,25 @@ def same_job(posting, job):
     return _title_key(posting.get("job-title")) == _title_key(job.title)
 
 
+def _scan_date(posting):
+    return posting.get("scan-date") or ""
+
+
+def _sort_postings(postings):
+    """Active postings first, and the newest first among each kind."""
+    postings.sort(key=lambda p: (bool(p.get("is-active")), _scan_date(p)), reverse=True)
+
+
+def _rank(record):
+    """Sort key, highest first: companies with postings by their newest one (on the same
+    day, those with an active posting lead), then those with a job board, then the rest."""
+    postings = record.get("job-posting") or []
+    return (bool(postings),
+            max(map(_scan_date, postings), default=""),
+            any(p.get("is-active") for p in postings),
+            bool(record.get("job-board-url")))
+
+
 class Store:
     def __init__(self, path):
         self.path = Path(path)
@@ -66,6 +85,7 @@ class Store:
 
     def save(self):
         """Write to a temporary file first, so a crash never truncates the data."""
+        self.records.sort(key=_rank, reverse=True)  # stable: equals keep their order
         tmp = self.path.with_name(self.path.name + ".tmp")
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(self.records, f, ensure_ascii=False, indent=2)
@@ -131,5 +151,5 @@ def update_postings(record, openings, matching, is_closed, today=None):
             known["job-title"] = job.title
             if job.description:
                 known["job-description"] = job.full_description()
-    postings.sort(key=lambda p: not p.get("is-active"))  # stable: keeps the order otherwise
+    _sort_postings(postings)
     return added, closed

@@ -34,7 +34,9 @@ Google's terms restrict automated use of Maps, so keep runs occasional.
 
 `companies.json` has one record per company website and location. Each posting
 has `scan-date` (first seen), `is-active`, `job-title`, `job-description` and
-`url`; active postings come first. A posting is marked inactive only when a
+`url`; active postings come first, then the newest. Companies with postings are
+listed first, those with the newest posting on top, then companies with only a job
+board URL, then the rest. A posting is marked inactive only when a
 successful scan no longer shows it and, if the list may be partial, its own page
 is gone too. The file is saved after every company.
 

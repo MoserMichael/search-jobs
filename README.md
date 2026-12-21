@@ -1,0 +1,55 @@
+# search-jobs
+
+Finds high-tech job openings directly on company websites, not on job boards.
+It looks up companies on Google Maps, finds the careers page of each one, and
+keeps the openings in `companies.json`. Run it again to update the same file.
+
+## Install
+
+    python3 -m venv .venv
+    .venv/bin/pip install -r requirements.txt
+    .venv/bin/playwright install chromium
+
+## Use
+
+    .venv/bin/python search_jobs.py "Tel Aviv" --languages english,hebrew
+    .venv/bin/python search_jobs.py "Tel Aviv" "data scientist"
+    .venv/bin/python search_jobs.py "Tel Aviv" --scan-only
+
+- `LOCATION`: where to look for companies.
+- `JOB_TYPE`: default `software developer`, which also finds titles such as
+  "Backend Engineer". Other types are matched on their own words.
+- `--scan-only`: do not query Google Maps; rescan the companies stored for `LOCATION`.
+- `--languages`: languages to look for on the sites; default `english`. Supported:
+  english, hebrew, german, french, spanish. Only the listed ones are used.
+- `--max-companies N`, `--output FILE`, `--headless`.
+
+The browser window is visible by default. If Google shows a consent page or a
+CAPTCHA, answer it there within three minutes; the program does not bypass it.
+Google's terms restrict automated use of Maps, so keep runs occasional.
+
+## Data
+
+`companies.json` has one record per company website and location. Each posting
+has `scan-date` (first seen), `is-active`, `job-title`, `job-description` and
+`url`; active postings come first. A posting is marked inactive only when a
+successful scan no longer shows it and, if the list may be partial, its own page
+is gone too. The file is saved after every company.
+
+## Limits
+
+- Openings are not filtered by place; the location is in the description if known.
+- Greenhouse, Lever, Ashby, SmartRecruiters, Workable, Comeet and Workday boards
+  are read through their public feeds. Other sites are read from their pages, so
+  very large sites with their own search may give only part of their list.
+- Some sites refuse automated browsers; they are logged and skipped.
+- On sites that answer every address with a normal page, a closed job may stay
+  marked active.
+
+## Tests
+
+    .venv/bin/pip install -r requirements-dev.txt
+    .venv/bin/python -m pytest
+
+They use a local fake website, not the internet. To add a language, add an entry
+to `searchjobs/languages.py`.

@@ -80,6 +80,15 @@ def test_other_job_type_keeps_earlier_jobs(world):
     assert posting(record, "Data Scientist")["is-active"]
 
 
+def test_several_job_types_in_one_run(world):
+    world.site.pages["/careers"] = careers((101, "Back-End Engineer"), (102, "Data Scientist"),
+                                           (103, "QA Team Leader"))
+    world.run("Haifa", "team lead, backend")
+    [record] = world.records
+    assert [p["job-title"] for p in record["job-posting"]] == [
+        "Back-End Engineer", "QA Team Leader"]
+
+
 def test_site_outage_closes_nothing(world):
     world.run("Haifa")
     world.site.pages.clear()
@@ -112,10 +121,10 @@ def test_scan_only_without_data(world):
 
 def test_arguments(capsys):
     args = cli.build_parser().parse_args(["Tel Aviv"])
-    assert (args.location, args.job_type, args.scan_only) == ("Tel Aviv", "software developer",
+    assert (args.location, args.job_types, args.scan_only) == ("Tel Aviv", ["software developer"],
                                                               False)
     assert [language.code for language in args.languages] == ["en"]
-    for bad in (["X", "--languages", "klingon"], ["X", "--max-companies", "0"], [" "], []):
+    for bad in (["X", "--languages", "klingon"], ["X", "--max-companies", "0"], [" "], [], ["X", " , "]):
         with pytest.raises(SystemExit):
             cli.build_parser().parse_args(bad)
     assert "klingon" in capsys.readouterr().err

@@ -7,7 +7,7 @@ from playwright.sync_api import Error as PlaywrightError
 
 from .browser import Browser
 from .careers import CompanyScanner
-from .languages import DEFAULT_JOB_TYPE, LANGUAGES, JobMatcher, parse_languages
+from .languages import DEFAULT_JOB_TYPE, LANGUAGES, AnyJobMatcher, parse_languages
 from .maps import MapsError, MapsSearch
 from .store import Store, StoreError, same_job, update_postings
 
@@ -32,14 +32,23 @@ def _text(value):
     return " ".join(value.split())
 
 
+def _job_types(value):
+    types = list(dict.fromkeys(" ".join(t.split()) for t in value.split(",") if t.strip()))
+    if not types:
+        raise argparse.ArgumentTypeError("must not be empty")
+    return types
+
+
 def build_parser():
     parser = argparse.ArgumentParser(
         prog="search_jobs.py",
         description="Find high-tech job openings directly on company websites.")
     parser.add_argument("location", type=_text, metavar="LOCATION",
                         help='where to look for companies, e.g. "Tel Aviv"')
-    parser.add_argument("job_type", type=_text, nargs="?", default=DEFAULT_JOB_TYPE,
-                        metavar="JOB_TYPE", help="kind of job (default: %(default)s)")
+    parser.add_argument("job_types", type=_job_types, nargs="?", default=DEFAULT_JOB_TYPE,
+                        metavar="JOB_TYPES",
+                        help='kind of job, or several separated by commas, e.g. '
+                             '"team lead,backend" (default: %(default)s)')
     parser.add_argument("--scan-only", action="store_true",
                         help="do not query Google Maps; rescan the companies already stored "
                              "for LOCATION")
@@ -107,8 +116,8 @@ def run(args, browser, search_factory=MapsSearch):
         return 1
     records = records[:args.max_companies]
 
-    scanner = CompanyScanner(browser, args.languages, args.job_type, log)
-    matcher = JobMatcher(args.job_type, args.languages)
+    scanner = CompanyScanner(browser, args.languages, args.job_types, log)
+    matcher = AnyJobMatcher(args.job_types, args.languages)
     new = 0
     for number, record in enumerate(records, 1):
         log(f"[{number}/{len(records)}] {record.get('company')} ({record['homepage']})")

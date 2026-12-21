@@ -48,10 +48,10 @@ class Board:
             "workday": lambda: f"https://{k[0]}.{k[1]}.myworkdayjobs.com/{k[2]}",
         }[self.provider]()
 
-    def read(self, browser, job_type=""):
+    def read(self, browser, job_types=("",)):
         """All openings, or None if the feed gives no usable answer."""
         try:
-            return globals()[f"_read_{self.provider}"](browser, self.key, job_type)
+            return globals()[f"_read_{self.provider}"](browser, self.key, job_types)
         except (KeyError, TypeError, ValueError, AttributeError):
             return None  # the feed changed its format
 
@@ -186,8 +186,19 @@ def _read_comeet(browser, key, _):
     return Listing(jobs, complete=True)
 
 
-def _read_workday(browser, key, job_type):
-    """Workday boards can hold thousands of jobs, so ask only for the job type."""
+def _read_workday(browser, key, job_types):
+    """Workday boards can hold thousands of jobs, so ask only for the job types."""
+    jobs = {}
+    for job_type in job_types:
+        found = _search_workday(browser, key, job_type)
+        if found is None:
+            return None
+        for job in found:
+            jobs.setdefault(job.url, job)
+    return Listing(list(jobs.values()), complete=False)
+
+
+def _search_workday(browser, key, job_type):
     tenant, server, site = key
     base = f"https://{tenant}.{server}.myworkdayjobs.com"
     jobs, total = [], None
@@ -206,4 +217,4 @@ def _read_workday(browser, key, job_type):
                  for j in data["jobPostings"] if j.get("title") and j.get("externalPath")]
         if (number + 1) * 20 >= total or not data["jobPostings"]:
             break
-    return Listing(jobs, complete=False)
+    return jobs

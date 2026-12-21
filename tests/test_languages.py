@@ -1,6 +1,6 @@
 import pytest
 
-from searchjobs.languages import (LANGUAGES, JobMatcher, looks_like_job_title,
+from searchjobs.languages import (LANGUAGES, AnyJobMatcher, JobMatcher, looks_like_job_title,
                                   parse_languages)
 
 
@@ -51,6 +51,29 @@ def test_other_job_types_match_on_their_words():
     assert matches("Backend Engineer", "backend developer")
     assert not matches("Frontend Engineer", "backend developer")
     assert matches("Site Manager, Product", "product manager")
+
+
+@pytest.mark.parametrize("title, languages", [
+    ("Team Lead", "english"), ("R&D Team Leader", "english"), ("ראש צוות פיתוח", "hebrew"),
+    ("ראש/ת צוות תוכנה", "hebrew"), ("Entwicklungsteamleiter", "german"),
+    ("Chef d\u2019équipe technique", "french"), ("Líder de equipo", "spanish"),
+])
+def test_team_lead(title, languages):
+    assert matches(title, "team lead", languages)
+    assert looks_like_job_title(title, parse_languages(languages))
+
+
+def test_spelling_variants():
+    for title in ("Backend Engineer", "Back-End Engineer", "Back End Engineer"):
+        assert matches(title, "backend") and matches(title, "back-end")
+    assert matches("Full-Stack Developer", "fullstack")
+    assert matches("Back-End Team Leader", "backend team lead")
+
+
+def test_several_job_types():
+    matcher = AnyJobMatcher(["team lead", "backend"], parse_languages("english"))
+    assert matcher.matches("QA Team Leader") and matcher.matches("Backend Developer")
+    assert not matcher.matches("Frontend Developer")
 
 
 def test_parse_languages():

@@ -25,6 +25,7 @@ class Language:
     developer: tuple  # nouns that mean "developer" on their own
     engineer: tuple  # nouns that mean "developer" only next to a specialty
     software: tuple  # words for "software"
+    team_lead: tuple  # ways to say "team lead"
     other_roles: tuple  # other job nouns, to recognise a job title
 
 
@@ -55,7 +56,8 @@ LANGUAGES = {
         developer=("developer", "programmer", "swe", "sde", "coder"),
         engineer=("engineer", "architect"),
         software=("software",),
-        other_roles=("manager", "analyst", "designer", "scientist", "director", "specialist",
+        team_lead=("team lead", "team leader", "teamlead"),
+        other_roles=("leader", "manager", "analyst", "designer", "scientist", "director", "specialist",
                      "lead", "head of", "consultant", "administrator", "recruiter", "accountant",
                      "representative", "coordinator", "technician", "researcher", "writer",
                      "intern", "tester", "executive", "assistant", "officer", "vp", "controller",
@@ -80,7 +82,8 @@ LANGUAGES = {
                    "תוכניתן", "תוכניתנית", "תכניתן"),
         engineer=("מהנדס", "מהנדסת", "מהנדסים", "ארכיטקט", "ארכיטקטית"),
         software=("תוכנה", "תכנה"),
-        other_roles=("מנהל", "מנהלת", "אנליסט", "אנליסטית", "מעצב", "מעצבת", "ראש צוות",
+        team_lead=("ראש צוות", "ראשת צוות", "ראש/ת צוות", "ר\"צ", "ראש קבוצה"),
+        other_roles=("ראש/ת צוות", "מנהל", "מנהלת", "אנליסט", "אנליסטית", "מעצב", "מעצבת", "ראש צוות",
                      "ראשת צוות", "מומחה", "מומחית", "יועץ", "יועצת", "טכנאי", "טכנאית",
                      "נציג", "נציגה", "נציגת", "רכז", "רכזת", "בודק", "בודקת", "מיישם",
                      "מיישמת", "סטודנט", "סטודנטית", "חוקר", "חוקרת", "איש", "אשת"),
@@ -103,7 +106,8 @@ LANGUAGES = {
         engineer=("*ingenieur", "*ingenieurin", "*architekt", "*architektin"),
         software=("software", "softwareingenieur", "softwareingenieurin", "softwarearchitekt",
                   "softwarearchitektin"),
-        other_roles=("*manager", "*managerin", "*leiter", "*leiterin", "*berater", "*beraterin",
+        team_lead=("*teamleiter", "*teamleiterin", "teamlead", "team lead", "teamleitung"),
+        other_roles=("teamleitung", "*manager", "*managerin", "*leiter", "*leiterin", "*berater", "*beraterin",
                      "*analyst", "*analystin", "*designer", "*designerin", "*spezialist",
                      "*spezialistin", "werkstudent", "werkstudentin", "praktikant",
                      "praktikantin", "*techniker", "*technikerin", "*administrator",
@@ -128,7 +132,8 @@ LANGUAGES = {
         developer=("développeur", "développeuse", "programmeur", "programmeuse"),
         engineer=("ingénieur", "ingénieure", "architecte"),
         software=("logiciel", "logiciels", "logicielle"),
-        other_roles=("chef de projet", "cheffe de projet", "responsable", "directeur",
+        team_lead=("chef d'équipe", "cheffe d'équipe", "responsable d'équipe"),
+        other_roles=("chef d'équipe", "cheffe d'équipe", "chef de projet", "cheffe de projet", "responsable", "directeur",
                      "directrice", "analyste", "consultant", "consultante", "technicien",
                      "technicienne", "chargé", "chargée", "stagiaire", "alternant", "alternante",
                      "commercial", "commerciale", "designer", "administrateur"),
@@ -151,7 +156,8 @@ LANGUAGES = {
         developer=("desarrollador", "desarrolladora", "programador", "programadora"),
         engineer=("ingeniero", "ingeniera", "arquitecto", "arquitecta"),
         software=("software",),
-        other_roles=("gerente", "director", "directora", "analista", "consultor", "consultora",
+        team_lead=("jefe de equipo", "jefa de equipo", "líder de equipo"),
+        other_roles=("líder", "gerente", "director", "directora", "analista", "consultor", "consultora",
                      "técnico", "técnica", "responsable", "jefe", "jefa", "diseñador",
                      "diseñadora", "becario", "becaria", "especialista", "administrador",
                      "administradora", "coordinador", "coordinadora"),
@@ -219,6 +225,13 @@ def parse_languages(value):
     return [LANGUAGES[n] for n in dict.fromkeys(names)]
 
 
+def _canonical(text, languages):
+    """Write equal terms one way: "Back-End Team Leader" becomes "backend team lead"."""
+    text = _pattern(words(languages, "team_lead")).sub(" team lead ", normalize(text))
+    text = re.sub(r"\b(back|front)[ -]end\b", r"\1end", text)
+    return " ".join(re.sub(r"\bfull[ -]stack\b", "fullstack", text).replace("-", " ").split())
+
+
 def words(languages, field):
     """All words of one field, over the given languages."""
     return tuple(dict.fromkeys(w for lang in languages for w in getattr(lang, field)))
@@ -262,12 +275,22 @@ class JobMatcher:
                 return True
             return contains(title, self.engineer) and contains(
                 title, self.software + SPECIALTIES)
-        clean = normalize(title).replace("-", " ")
-        return bool(self.tokens) and all(
-            self._token_in(t, clean) for t in normalize(self.job_type).replace("-", " ").split())
+        clean = _canonical(title, self.languages)
+        wanted = _canonical(self.job_type, LANGUAGES.values()).split()
+        return bool(wanted) and all(self._token_in(token, clean) for token in wanted)
 
     def _token_in(self, token, title):
         if contains(title, (token,)):
             return True
         # "backend developer" should also find "Backend Engineer".
         return contains(token, self.dev_words) and contains(title, self.developer + self.engineer)
+
+
+class AnyJobMatcher:
+    """Accepts a title that fits at least one of several job types."""
+
+    def __init__(self, job_types, languages):
+        self.matchers = [JobMatcher(job_type, languages) for job_type in job_types]
+
+    def matches(self, title):
+        return any(matcher.matches(title) for matcher in self.matchers)

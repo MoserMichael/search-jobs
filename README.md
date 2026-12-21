@@ -13,12 +13,14 @@ keeps the openings in `companies.json`. Run it again to update the same file.
 ## Use
 
     .venv/bin/python search_jobs.py "Tel Aviv" --languages english,hebrew
-    .venv/bin/python search_jobs.py "Tel Aviv" "data scientist"
+    .venv/bin/python search_jobs.py "Tel Aviv" "team lead,backend"
     .venv/bin/python search_jobs.py "Tel Aviv" --scan-only
 
 - `LOCATION`: where to look for companies.
-- `JOB_TYPE`: default `software developer`, which also finds titles such as
-  "Backend Engineer". Other types are matched on their own words.
+- `JOB_TYPES`: one kind of job, or several separated by commas; a job is kept if it
+  fits any of them. Default `software developer`, which also finds titles such as
+  "Backend Engineer". Other types are matched on their own words, except that "team
+  lead" is also found in the other selected languages.
 - `--scan-only`: do not query Google Maps; rescan the companies stored for `LOCATION`.
 - `--languages`: languages to look for on the sites; default `english`. Supported:
   english, hebrew, german, french, spanish. Only the listed ones are used.

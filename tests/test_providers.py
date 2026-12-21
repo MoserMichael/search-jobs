@@ -124,9 +124,11 @@ def test_workday():
 
     browser = FakeBrowser({f"{api}/jobs": search, f"{api}/job/X/0": {
         "jobPostingInfo": {"jobDescription": "<p>Hi</p>"}}})
-    listing = board.read(browser, "developer")
+    listing = board.read(browser, ["developer"])
     assert len(listing.jobs) == 25 and not listing.complete
     assert browser.posts[0]["searchText"] == "developer"
+    assert len(board.read(browser, ["developer", "team lead"]).jobs) == 25  # no duplicates
+    assert "team lead" in [post["searchText"] for post in browser.posts]
     board.describe(browser, listing.jobs[0])
     assert listing.jobs[0].description == "Hi"
     assert board.check_url(listing.jobs[0].url) == f"{api}/job/X/0"

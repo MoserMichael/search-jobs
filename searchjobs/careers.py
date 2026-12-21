@@ -40,10 +40,10 @@ class ScanResult:
 
 
 class CompanyScanner:
-    def __init__(self, browser, languages, job_type="", log=print):
+    def __init__(self, browser, languages, job_types=("",), log=print):
         self.browser = browser
         self.languages = languages
-        self.job_type = job_type
+        self.job_types = job_types
         self.log = log
         self.load_more = words(languages, "load_more")
 
@@ -128,7 +128,7 @@ class CompanyScanner:
         """Read openings from a careers page, following one more link if needed."""
         board = providers.board_of(url)
         if board:
-            listing = board.read(self.browser, self.job_type)
+            listing = board.read(self.browser, self.job_types)
             if listing is not None:
                 return ScanResult(board.url, listing, board)
         page = self.browser.open(url, expand=self.load_more)
@@ -136,7 +136,7 @@ class CompanyScanner:
             return None
         board = providers.board_on(page)
         if board:
-            listing = board.read(self.browser, self.job_type)
+            listing = board.read(self.browser, self.job_types)
             if listing is not None:
                 return ScanResult(page.url, listing, board)
         listing = extract_jobs(page, self.languages)

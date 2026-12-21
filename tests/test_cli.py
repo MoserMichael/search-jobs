@@ -108,6 +108,17 @@ def test_failing_company_is_skipped(world, monkeypatch):
     assert broken["job-posting"] == [] and len(acme["job-posting"]) == 1
 
 
+def test_company_with_the_same_job_board_is_merged(world, make_site):
+    alias = make_site()
+    alias.pages["/"] = f"<title>Old</title><a href={world.site.url}/careers>Careers</a>"
+    world.companies.insert(0, Company("Old name", "", alias.url + "/"))
+    for _ in range(2):
+        assert world.run("Haifa") == 0
+        [record] = world.records
+        assert (record["company"], record["other-sites"]) == ("Acme", [alias.url + "/"])
+        assert len(record["job-posting"]) == 1
+
+
 def test_max_companies(world):
     world.companies.append(Company("Other", "", "http://127.0.0.1:1/"))
     world.run("Haifa", "--max-companies", "1")

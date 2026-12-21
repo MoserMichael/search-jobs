@@ -80,14 +80,73 @@ def test_same_title_at_other_url_is_another_job(record):
     assert update_postings(record, [DEV, other], [DEV, other], always) == (2, 0)
 
 
-def test_one_record_per_site_and_location(tmp_path):
+def test_one_record_per_site(tmp_path):
     store = Store(tmp_path / "c.json")
     first = store.add_company("Acme", "Haifa", "", "https://www.acme.com/?utm_source=maps")
     assert first["homepage"] == "https://www.acme.com/"
     assert store.add_company("Acme Ltd", " haifa", "2 Side St", "http://acme.com") is first
     assert first["company-address"] == "2 Side St"
-    assert store.add_company("Acme", "Eilat", "", "https://acme.com") is not first
-    assert store.for_location("HAIFA") == [first]
+    assert store.add_company("Acme", "Eilat", "", "https://acme.com") is first
+    assert first["location-query"] == "Haifa; Eilat"
+    assert store.for_location("HAIFA") == store.for_location("eilat") == [first]
+    assert store.for_location("Tel Aviv") == []
+
+
+def job(title, day, active=True, url="", text=""):
+    return {"scan-date": day, "is-active": active, "job-title": title,
+            "job-description": text, "url": url}
+
+
+def company(name, homepage, board="", jobs=(), location="Haifa"):
+    return {"company": name, "location-query": location, "company-address": "",
+            "homepage": homepage, "job-board-url": board, "job-posting": list(jobs)}
+
+
+def load(tmp_path, *records):
+    path = tmp_path / "c.json"
+    path.write_text(json.dumps(records))
+    return Store(path)
+
+
+def test_companies_with_the_same_job_board_are_merged(tmp_path):
+    board = "https://careers.big.com/jobs"
+    store = load(
+        tmp_path,
+        company("Bought", "https://bought.com", board + "/", [
+            job("Dev", "2026-01-01", False, "https://big.com/1", "text"),
+            job("QA", "2026-01-02", url="https://big.com/2")], "Eilat"),
+        company("Else", "https://else.com", "https://else.com/jobs"),
+        company("Big", "http://www.big.com/", board, [
+            job("Dev", "2026-02-01", url="https://big.com/1")]))
+    assert [r["company"] for r in store.records] == ["Big", "Else"]  # Big owns the board
+    big = store.records[0]
+    assert big["other-sites"] == ["https://bought.com"]
+    assert big["location-query"] == "Haifa; Eilat"
+    assert big["job-posting"] == [
+        job("QA", "2026-01-02", url="https://big.com/2"),
+        job("Dev", "2026-01-01", True, "https://big.com/1", "text")]
+    # The bought company is recognised when Google Maps finds it again.
+    assert store.add_company("Bought", "Haifa", "", "http://www.bought.com/") is big
+    before = json.dumps(store.records)
+    store.merge_duplicates()
+    assert json.dumps(store.records) == before
+
+
+def test_records_are_merged_in_a_chain(tmp_path):
+    store = load(tmp_path,
+                 company("A", "https://a.com", "https://b.com/jobs"),
+                 company("B", "https://c.com", "https://d.com/jobs"),
+                 {**company("C", "https://a.com", "https://d.com/jobs")})
+    assert [r["company"] for r in store.records] == ["A"]
+    assert store.records[0]["other-sites"] == ["https://c.com"]
+
+
+def test_different_companies_are_not_merged(tmp_path):
+    host = "https://jobs.example/list?company="
+    store = load(tmp_path, company("A", "https://a.com", host + "a"),
+                 company("B", "https://b.com", host + "b"),
+                 company("C", "https://c.com"), company("D", "https://d.com"))
+    assert len(store.records) == 4
 
 
 def test_new_postings_come_before_older_ones(record):
@@ -97,17 +156,17 @@ def test_new_postings_come_before_older_ones(record):
 
 
 def test_order_of_companies_in_the_file(tmp_path):
-    def company(name, board="", *postings):
+    def entry(name, board="", *postings):
         return {"company": name, "job-board-url": board, "job-posting": [
             {"scan-date": day, "is-active": active} for day, active in postings]}
 
     store = Store(tmp_path / "c.json")
     store.records = [
-        company("nothing 1"), company("board 1", "u"),
-        company("old", "u", ("2026-01-05", True)),
-        company("nothing 2"), company("board 2", "u"),
-        company("new, closed", "u", ("2026-03-01", False)),
-        company("new", "u", ("2026-01-01", True), ("2026-03-01", True)),
+        entry("nothing 1"), entry("board 1", "u1"),
+        entry("old", "u2", ("2026-01-05", True)),
+        entry("nothing 2"), entry("board 2", "u3"),
+        entry("new, closed", "u4", ("2026-03-01", False)),
+        entry("new", "u5", ("2026-01-01", True), ("2026-03-01", True)),
     ]
     store.save()
     assert [r["company"] for r in Store(store.path).records] == [

@@ -29,8 +29,60 @@ def site_key(url):
     return host + parts.path.rstrip("/") if host in SHARED_HOSTS else host
 
 
-def _same_location(a, b):
-    return " ".join(a.casefold().split()) == " ".join(b.casefold().split())
+def _locations(record):
+    """A company found by searches for several places has them separated by ";"."""
+    return [p.strip() for p in record.get("location-query", "").split(";") if p.strip()]
+
+
+def _add_location(record, location):
+    known = _locations(record)
+    if _title_key(location) not in map(_title_key, known):
+        record["location-query"] = "; ".join([*known, location])
+
+
+def _sites(record):
+    """Every website known to belong to this company."""
+    urls = [record.get("homepage"), *record.get("other-sites", [])]
+    return {site_key(url) for url in urls if url}
+
+
+def _board_key(record):
+    key = _url_key(record.get("job-board-url") or "")
+    return key[4:] if key.startswith("www.") else key
+
+
+def _owns_board(record):
+    """Whether the job board is on the company's own website."""
+    host = urlsplit(record.get("job-board-url") or "").netloc.lower()
+    site = site_key(record.get("homepage") or "")
+    return bool(site) and (host == site or host.endswith("." + site))
+
+
+def _merge(kept, other):
+    """Move everything the duplicate record knows into the kept one."""
+    for location in _locations(other):
+        _add_location(kept, location)
+    for name in ("company-address", "homepage", "job-board-url"):
+        if other.get(name) and not kept.get(name):
+            kept[name] = other[name]
+    sites = kept.get("other-sites", [])
+    for url in [other.get("homepage"), *other.get("other-sites", [])]:
+        if url and site_key(url) not in _sites({**kept, "other-sites": sites}):
+            sites.append(url)
+    if sites:
+        kept["other-sites"] = sites
+    postings = kept.setdefault("job-posting", [])
+    own = list(postings)  # compare with these only: one board can repeat a title
+    for posting in other.get("job-posting") or []:
+        same = next((p for p in own if _same_posting(p, posting)), None)
+        if same is None:
+            postings.append(posting)
+            continue
+        same["scan-date"] = min(filter(None, (_scan_date(same), _scan_date(posting))), default="")
+        same["is-active"] = bool(same.get("is-active") or posting.get("is-active"))
+        if not same.get("job-description"):
+            same["job-description"] = posting.get("job-description", "")
+    _sort_postings(postings)
 
 
 def _url_key(url):
@@ -44,11 +96,15 @@ def _title_key(title):
     return " ".join((title or "").casefold().split())
 
 
+def _same_posting(a, b):
+    if a.get("url") and b.get("url"):
+        return _url_key(a["url"]) == _url_key(b["url"])
+    return _title_key(a.get("job-title")) == _title_key(b.get("job-title"))
+
+
 def same_job(posting, job):
     """A stored posting and a scanned job match by URL, else by title."""
-    if posting.get("url") and job.url:
-        return _url_key(posting["url"]) == _url_key(job.url)
-    return _title_key(posting.get("job-title")) == _title_key(job.title)
+    return _same_posting(posting, {"url": job.url, "job-title": job.title})
 
 
 def _scan_date(posting):
@@ -82,6 +138,35 @@ class Store:
             if not (isinstance(self.records, list)
                     and all(isinstance(r, dict) for r in self.records)):
                 raise StoreError(f"{self.path} is not a list of company records")
+        self.merge_duplicates()
+
+    def merge_duplicates(self):
+        """Keep one record per website and per job board.
+
+        Companies that were bought or renamed often send visitors to the same job board
+        from different websites. The record whose website holds the board is kept.
+        """
+        merged = []
+        for record in self.records:
+            same = [r for r in merged if self._is_duplicate(r, record)] + [record]
+            kept = next((r for r in same if _owns_board(r)), same[0])
+            for other in same:
+                if other is not kept:
+                    _merge(kept, other)
+            if len(same) == 1:
+                merged.append(record)
+            else:  # the kept record takes the place of the first one
+                merged = [kept if r is same[0] else r for r in merged
+                          if r is same[0] or not any(r is s for s in same)]
+        self.records = merged
+
+    @staticmethod
+    def _is_duplicate(a, b):
+        return bool(_sites(a) & _sites(b)) or bool(
+            _board_key(a) and _board_key(a) == _board_key(b))
+
+    def __contains__(self, record):
+        return any(r is record for r in self.records)
 
     def save(self):
         """Write to a temporary file first, so a crash never truncates the data."""
@@ -95,13 +180,15 @@ class Store:
         os.replace(tmp, self.path)
 
     def for_location(self, location):
-        return [r for r in self.records if _same_location(r.get("location-query", ""), location)]
+        return [r for r in self.records
+                if _title_key(location) in map(_title_key, _locations(r))]
 
     def add_company(self, name, location, address, homepage):
-        """Return the record of this company and location, creating it if needed."""
+        """Return the record of this company's website, creating it if needed."""
         homepage = clean_url(homepage)
-        for record in self.for_location(location):
-            if site_key(record.get("homepage", "")) == site_key(homepage):
+        for record in self.records:
+            if site_key(homepage) in _sites(record):
+                _add_location(record, location)
                 if address and not record.get("company-address"):
                     record["company-address"] = address
                 return record

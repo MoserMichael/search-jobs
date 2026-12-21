@@ -32,7 +32,10 @@ Google's terms restrict automated use of Maps, so keep runs occasional.
 
 ## Data
 
-`companies.json` has one record per company website and location. Each posting
+`companies.json` has one record per company website. Companies whose sites lead to
+the same job board, for example after an acquisition, are merged into one record
+that lists the extra websites in `other-sites`. A company found for several
+locations has them all in `location-query`, separated by `;`. Each posting
 has `scan-date` (first seen), `is-active`, `job-title`, `job-description` and
 `url`; active postings come first, then the newest. Companies with postings are
 listed first, those with the newest posting on top, then companies with only a job

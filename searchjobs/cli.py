@@ -103,8 +103,10 @@ def run(args, browser, search_factory=MapsSearch):
         finally:
             search.close()
         log(f"Found {len(companies)} companies with a website")
-        first = [store.add_company(c.name, args.location, c.address, c.homepage)
-                 for c in companies]
+        for c in companies:
+            record = store.add_company(c.name, args.location, c.address, c.homepage)
+            if not any(record is f for f in first):
+                first.append(record)
         store.save()
 
     # Companies found now come first, then those known from earlier runs.
@@ -120,13 +122,19 @@ def run(args, browser, search_factory=MapsSearch):
     matcher = AnyJobMatcher(args.job_types, args.languages)
     new = 0
     for number, record in enumerate(records, 1):
+        if record not in store:
+            continue  # merged into another company with the same job board
         log(f"[{number}/{len(records)}] {record.get('company')} ({record['homepage']})")
         try:
             new += scan_company(record, scanner, matcher)
         except Exception as err:  # one odd site must not end the whole run
             log(f"    skipped: {type(err).__name__}: {err}")
+        store.merge_duplicates()
+        if record not in store:
+            log("    same job board as another company: records merged")
         store.save()
-    active = sum(bool(p.get("is-active")) for r in records for p in r.get("job-posting", []))
+    active = sum(bool(p.get("is-active")) for r in records if r in store
+                 for p in r.get("job-posting", []))
     log(f"Done: {new} new postings, {active} active in total, saved in {args.output}")
     return 0
 

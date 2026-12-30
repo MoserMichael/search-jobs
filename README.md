@@ -8,7 +8,7 @@ keeps the openings in `companies.json`. Run it again to update the same file.
 
 Currently the job market is very tight. Any job offer on linked-in will get hundreds of applications. It is impossible to review this amount of applications effectively.
 Some jobs are not listed on linked-in, so it might be useful to search for them.
-This script is an attempt to solve this problem.
+This script is an attempt to address this problem.
 
 ## Install
 

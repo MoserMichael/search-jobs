@@ -4,6 +4,12 @@ Finds high-tech job openings directly on company websites, not on job boards.
 It looks up companies on Google Maps, finds the careers page of each one, and
 keeps the openings in `companies.json`. Run it again to update the same file.
 
+## Motivation
+
+Currently the job market is very tight. Any job offer on linked-in will get hundreds of applications. It is impossible to review this amount of applications effectively.
+Some jobs are not listed on linked-in, so it might be useful to search for them.
+This script is an attempt to solve this problem.
+
 ## Install
 
     python3 -m venv .venv

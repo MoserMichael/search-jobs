@@ -8,8 +8,9 @@ from playwright.sync_api import Error as PlaywrightError
 from .careers import is_foreign
 from .store import site_key
 
-TERMS = ("software company", "software development company", "technology company",
-         "cybersecurity company", "cloud computing company", "software")
+TERMS = ("software", "technology company",
+         "cybersecurity", "cloud computing", "Defense technology", "Electronics manufacturer" )
+
 SEARCH_URL = "https://www.google.com/maps/search/{}?hl=en"
 FEW_RESULTS = 20  # below this, search for every term separately
 SCROLL_PAUSE = 1_500
